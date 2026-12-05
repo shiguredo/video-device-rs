@@ -5,7 +5,7 @@
 - Completed: {YYYY-MM-DD}
 - Model: qwen3.8-max-preview
 - Branch: feature/fix-pipewire-stop-start-leak
-- Polished: 2026-11-04
+- Polished: 2026-12-05
 
 ## 目的
 
@@ -50,7 +50,7 @@ stop 後の再 start で旧 `session->core`（接続済み）と旧 `session->st
 
 `video_pipewire_session_stop` で stream と core を完全に破棄する。再 start 時に新規に生成し直す。stream/core の破棄操作は `pw_thread_loop_lock` / `unlock` の内側で実行し、`pw_thread_loop_stop` はロック解除後に呼ぶ（既存の `video_pipewire_session_stop` と同じ構造）。
 
-PipeWire の thread loop は「外部ロック保持中、ループはイテレートしない」セマンティクスを持つ。`pw_thread_loop_lock` はループスレッドが実行中のメインループコールバック（`on_stream_state_changed` / `on_param_changed`）の完了を待ってからロックを取得し、ロック保持中はループスレッドが新たなコールバックを発火しないようにする。一方、`on_process` は PipeWire のデータループ上で実行されるため、`pw_thread_loop_lock` だけでは `on_process` の完了を待てない。`pw_stream_disconnect` は `pw_impl_node_destroy` を呼び、`node_deactivate` 経由でデータループの処理完了を待つ。さらに `spa_hook_remove(&session->stream_listener)` が `rt_callbacks` を無効化するため、ロック内で `pw_stream_destroy` を呼んでも `on_process` が `session->stream` を参照する UAF は起きない。
+PipeWire の thread loop は「外部ロック保持中、ループはイテレートしない」セマンティクスを持つ。`pw_thread_loop_lock` はループスレッドが実行中のメインループコールバック（`on_stream_state_changed` / `on_param_changed`）の完了を待ってからロックを取得し、ロック保持中はループスレッドが新たなコールバックを発火しないようにする。一方、`on_process` は PipeWire のバージョンによってはデータループ上で実行され、`pw_thread_loop_lock` だけでは完了を待てない場合がある（`PW_STREAM_FLAG_RT_PROCESS` 未指定の 0.3.49 から 1.0.x ではメインループにオフロードされ、1.2 以降はデータループ上で直接呼ばれる）。`pw_stream_disconnect` は `pw_impl_node_destroy` を呼び、`node_deactivate` 経由でデータループの処理完了を待つ。さらに `spa_hook_remove(&session->stream_listener)` が `rt_callbacks` を無効化するため、ロック内で `pw_stream_destroy` を呼んでも `on_process` が `session->stream` を参照する UAF は起きない。
 
 1. `pw_stream_disconnect` の後、`spa_hook_remove(&session->stream_listener)` と `pw_stream_destroy(session->stream)` を呼び、`session->stream = NULL` にする
 2. `spa_hook_remove(&session->core_listener)` と `pw_core_disconnect(session->core)` を呼び、`session->core = NULL` にする
@@ -84,8 +84,8 @@ void video_pipewire_session_stop(struct VideoSession* session) {
 
 ### 競合解析
 
-- `running=0` はロック取得前に設定する。この瞬間に `on_process` が実行中でも `on_process` 冒頭の `running` チェックで早期 return する。ロック取得待ちの間も `on_process` は `running=0` を見て安全に終了する
-- `pw_stream_disconnect` は `pw_proxy_destroy` 経由で `state_changed(UNCONNECTED)` を同期的に発火する。`on_stream_state_changed` は `pw_thread_loop_signal` を呼び、`stream_error` を設定するだけで、`session->stream` へアクセスしないため安全。続く `spa_hook_remove` 以降は stream のコールバックは発火しない
+- `running=0` はロック取得前に設定する。これ以降に開始される `on_process` は冒頭の `running` チェックで早期 return する。既に実行中の `on_process` は、`pw_thread_loop_lock` または `pw_stream_disconnect` の待ち合わせで完了する
+- `pw_stream_disconnect` は `pw_proxy_destroy` 経由で `state_changed(UNCONNECTED)` を同期的に発火する。`on_stream_state_changed` は `pw_thread_loop_signal` を呼び、ERROR 時は `stream_error` を設定するだけで、`session->stream` へアクセスしないため安全。続く `spa_hook_remove` 以降は stream のコールバックは発火しない
 - `negotiated_width` / `negotiated_height` / `negotiated_format` はリセットしない。`format_ready=0` により `on_process` が stale な値を使うことはない
 - コードスケッチの `if (session->stream)` / `if (session->core)` は防御的チェック。`running=1` で stop に入った場合、`running` は `video_pipewire_session_start` の成功時のみ 1 になるため非 NULL が構造的に保証されるが、防御的に残す
 
@@ -103,6 +103,7 @@ stop で `stream = NULL` / `core = NULL` にするため、`video_pipewire_sessi
 
 - `video_pipewire_session_stop` で stream と core を完全に破棄する
 - stop→start を繰り返してもリソースがリークしない
+- `skills/shiguredo-video-device/SKILL.md` の「既知の制限事項」から「`stop()` から `start()` を繰り返すと、内部の接続とストリームがリークする」を削除する
 - `cargo build --workspace --features pipewire`（Linux）が通る
 - `cargo clippy --workspace --all-targets -- -D warnings` が通る
 - `cargo test --workspace` が通る
