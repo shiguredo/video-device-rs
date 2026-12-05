@@ -5,7 +5,7 @@
 - Completed: {YYYY-MM-DD}
 - Model: qwen3.8-max-preview
 - Branch: feature/fix-build-all-features-panic
-- Polished: 2026-11-04
+- Polished: 2026-12-05
 
 ## 目的
 
@@ -86,7 +86,7 @@ if has_default_v4l2 {
 
 警告は `cargo::warning=` を使用する（cargo がユーザーに表示する build script 規約）。
 
-同時指定時の挙動変更に合わせて、`README.md` と `docs/LINUX.md` の feature 説明も更新する。
+同時指定時の挙動変更に合わせて、`README.md`、`docs/LINUX.md`、`skills/shiguredo-video-device/SKILL.md` の feature 説明も更新する。`skills/shiguredo-video-device/SKILL.md` の「既知の問題」にある `--all-features` の panic の記述は、panic が解消するため削除する。
 
 ### 採用しない案
 
@@ -99,13 +99,16 @@ if has_default_v4l2 {
 - `libpipewire-0.3-dev` をインストールした Linux で `cargo build --all-features` / `cargo clippy --all-features` / `cargo test --all-features` が panic せずに通る
 - 同じ環境で `cargo build --features default-v4l2,default-pipewire` も panic せずに通る（明示的な複数指定も対象）
 - Linux で `--all-features` または `--features default-v4l2,default-pipewire` を指定したときに `Multiple default backends selected. Using default-v4l2.` の警告が表示され、`enable_default_v4l2` が発行されることを確認する
-- 既存の feature 組み合わせ（CI matrix の全パターン）の挙動が変わらない。具体的には: `""`（default → `default-v4l2`）、`--no-default-features --features default-pipewire`、`--features v4l2,pipewire`（default + v4l2,pipewire → 既定バックエンドは `default-v4l2` のみ）
+- 既存の feature 組み合わせ（CI matrix の全パターン）の挙動が変わらない。具体的には: `""`（default → `default-v4l2`）、`--no-default-features --features default-pipewire`、`--features v4l2,pipewire`（default + v4l2,pipewire → 既定バックエンドは `default-v4l2` のみ）。CI matrix 自体は変更しない（`--all-features` の構成は CI に無いため、上記の手元確認で担保する）
 - `cargo build --workspace` が全プラットフォームで通る
 - `cargo clippy --workspace --all-targets -- -D warnings` が通る
+- `cargo fmt --all --check` が通る
 - `cargo test --workspace` が通る
-- `CHANGES.md` の `## develop` に `[FIX]` エントリを追加する（`### misc` ではなく、既存の `[FIX]` エントリと同じ階層）
+- `CHANGES.md` の `## develop` に `[FIX]` エントリを追加する（`### misc` ではなく、既存の `[FIX]` エントリと同じ階層。担当者行 `- @<github-id>` を含める）
 - `README.md` の「同一プラットフォームで `default-*` を複数指定するとビルドエラーになります。」と「両方有効なとき、既定は `default-v4l2` または `default-pipewire` のどちらか一方だけを指定します。」を、同時指定時は `default-v4l2` を優先して警告を出す挙動に合わせて更新する
 - `docs/LINUX.md` の「`default-v4l2` と `default-pipewire` を同時に指定するとコンパイルエラーになります。」を、同時指定時は `default-v4l2` を優先して警告を出す挙動に合わせて更新する
+- `skills/shiguredo-video-device/SKILL.md` の「同一 OS で `default-*` を 2 つ以上有効にすると、ビルドスクリプトが panic してビルドできない」を、同時指定時は `default-v4l2` を優先して警告を出す挙動に合わせて更新する
+- `skills/shiguredo-video-device/SKILL.md` の「既知の問題」にある「Linux で `--all-features` を指定すると `default-v4l2` と `default-pipewire` が同時に有効になり、ビルドスクリプトが panic する」を削除する（「ビルド」見出しだけが残る場合は見出しも削除する）
 
 ## 解決方法
 
