@@ -5,7 +5,7 @@
 - Completed: {YYYY-MM-DD}
 - Model: deepseek-v4.1-flash:1017
 - Branch: feature/fix-ffi-error-mapping
-- Polished: 2026-11-05
+- Polished: 2026-12-06
 
 ## 目的
 
@@ -57,7 +57,7 @@ Rust 側は `src/types.rs` の `VIDEO_PIXEL_FORMAT_*` と同様に、`src/video.
 
 `video_*_session_create` のシグネチャに `int* error_code` を追加し、成功時は `VIDEO_ERROR_NONE`、失敗時は対応するコードを設定する。`video_*_enumerate_devices` は戻り値で同じコードを返す。C 側はすべての失敗経路で `error_code` を設定する。Rust 側は呼び出し前に `VIDEO_ERROR_GENERIC` で初期化し、C 側の設定漏れがあっても `SessionCreateFailed` に落ちるようにする。C 側は `error_code` が NULL でも安全に動作すること (Rust 側は常に非 NULL を渡す)。
 
-Rust 側の `CaptureOps::session_create` と `DeviceOps::enumerate_devices` の型を更新し、`FfiCaptureImpl::new` と `FfiDeviceListImpl::enumerate` で次のように変換する。
+Rust 側の `CaptureOps::session_create` の型を更新し、`FfiCaptureImpl::new` と `FfiDeviceListImpl::enumerate` で次のように変換する。
 
 | C のエラーコード | `FfiCaptureImpl::new` の変換 | `FfiDeviceListImpl::enumerate` の変換 |
 | --- | --- | --- |
