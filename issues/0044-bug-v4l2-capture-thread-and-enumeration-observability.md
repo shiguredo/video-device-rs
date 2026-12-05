@@ -5,7 +5,7 @@
 - Completed: {YYYY-MM-DD}
 - Model: deepseek-v4.1-flash:1017
 - Branch: feature/fix-v4l2-capture-thread-observability
-- Polished: 2026-11-05
+- Polished: 2026-12-06
 
 ## 目的
 
@@ -52,15 +52,15 @@ if self.running {
 - `capture_thread` はエラーで `break` した場合に `faulted` を 1 にし、終端で `atomic_store(&session->running, 0)` を実行する。`stop` による正常終了（`running` が 0 にされたことによるループ終了）では `faulted` を立てない。エラー時は失敗した操作と、errno がある場合は errno を stderr に英語でログする
 - `video_v4l2_session_stop` は `thread_started` が真なら `running` が 0 でも `pthread_join` し、join が成功したら `thread_started` を 0 にして `VIDIOC_STREAMOFF` を呼ぶ。`video_v4l2_session_destroy` は `video_v4l2_session_stop` を呼んでから mmap / fd / `VideoSession` を解放する
 - `video_v4l2_session_start` は `faulted` が真なら失敗を返す。`faulted` は `stop` では解除しない（異常終了したセッションは再利用せず、新しい `VideoCapture` を構築し直す）
-- Rust 側では `CaptureOps` に V4L2 用の faulted 照会関数（例: `video_v4l2_session_faulted`）を追加する。`FfiCaptureImpl::start` は自身の `running` 早期 return より前にこの照会を行い、真なら `self.running = false` にして `Error::CaptureFaulted` を返す。C の `video_v4l2_session_start` が失敗した場合も faulted を再確認し、真なら `Error::CaptureFaulted` を返す。これにより、`start()` の再呼び出しでも異常終了を検知できる。AVF / PipeWire は照会関数を持たない（`None`）ため挙動を変えない
+- Rust 側では `CaptureOps` に V4L2 用の faulted 照会関数（例: `video_v4l2_session_faulted`）を追加する。`src/video_v4l2.h` に宣言し、`src/video_v4l2.c` に実装する。`FfiCaptureImpl::start` は自身の `running` 早期 return より前にこの照会を行い、真なら `Error::CaptureFaulted` を返す。このとき `self.running` は変更しない（真なら真のまま）ので、`stop()` が C の `video_v4l2_session_stop` を呼んで `pthread_join` できる。C の `video_v4l2_session_start` が失敗した場合も faulted を再確認し、真なら `Error::CaptureFaulted` を返す。これにより、`start()` の再呼び出しでも異常終了を検知できる。AVF / PipeWire は照会関数を持たない（`None`）ため挙動を変えない
 - 非同期のエラーコールバックは追加しない。検知は次の `start()` が `Error::CaptureFaulted` を返すことで行う
-- `Error::CaptureFaulted` の doc と `Display` を panic に限定しない表現に更新し、`README.md`、`src/lib.rs`、`src/capture.rs`、`src/capture_ffi.rs` の doc を V4L2 の挙動に合わせる
+- `Error::CaptureFaulted` の doc と `Display` を panic に限定しない表現に更新し、`README.md`、`skills/shiguredo-video-device/SKILL.md`、`src/lib.rs`、`src/capture.rs`、`src/capture_ffi.rs` の doc を V4L2 の挙動に合わせる。上記の doc で `start()` の冪等性（既に running なら `Ok(())`）を説明している箇所には、V4L2 で faulted の場合は `Error::CaptureFaulted` を返す例外を明記する
 
 ### 2. フォーマット列挙のフォールバック
 
 - 各 `VIDIOC_ENUM_FMT` のピクセルフォーマットについて `VIDIOC_ENUM_FRAMESIZES` の初回呼び出しが失敗した場合、`VIDIOC_G_FMT` で現在の width / height を取得し、その `fmtdesc.pixelformat` を変換したピクセルフォーマットで 1 件のエントリを追加する。G_FMT の `pixelformat` は使わない（走査中のピクセルフォーマットと一致しないため）
 - fps は既存の `VIDIOC_ENUM_FRAMEINTERVALS` 経路をそのまま使い、失敗時は既存の既定値（`min_fps = 1.0f`, `max_fps = 30.0f`）を維持する。`VIDIOC_G_FMT` も失敗した場合はエントリを追加せず、stderr に英語の警告を出す
-- `enumerate_device_formats` が -1 を返した場合（open または realloc 失敗）、`video_v4l2_enumerate_devices` はそのデバイスを列挙結果に追加しない。`name` / `unique_id` / `device` を解放して `continue` し、stderr に英語の警告を出す。これにより `format_count == 0` のデバイスを追加しない
+- `enumerate_device_formats` が -1 を返した場合（open または realloc 失敗）、`video_v4l2_enumerate_devices` はそのデバイスを列挙結果に追加しない。`name` / `unique_id` / `device` を解放して `continue` し、stderr に英語の警告を出す。これにより `enumerate_device_formats` が -1 を返したデバイスは `format_count == 0` のまま列挙されない
 
 ### 3. `VIDIOC_S_PARM` の失敗
 
@@ -80,13 +80,13 @@ if self.running {
 
 - キャプチャ中にデバイスを切断した場合、次の `start()` が `Error::CaptureFaulted` を返す（非同期のエラーコールバックは追加しない）
 - キャプチャスレッド異常終了時に、失敗した操作と、errno がある場合は errno を含む英語のログが出る
-- 異常終了後に `stop()` または `destroy` を呼んだ場合、`thread_started` に基づいて `pthread_join` が行われ、スレッドリソースが残らない（コードレビューで確認）
+- 異常終了後に `stop()` または `destroy` を呼んだ場合、`thread_started` に基づいて `pthread_join` が行われ、スレッドリソースが残らない（コードレビューで確認）。`start()` で faulted を検知しても `self.running` を false にしないため、fault 前に `start()` 済みなら `stop()` でも C の `video_v4l2_session_stop` が呼ばれる
 - `VIDIOC_ENUM_FRAMESIZES` を実装しないドライバでも、`VIDIOC_G_FMT` が成功する限り `formats()` が空にならない
 - `enumerate_device_formats` が -1 を返したデバイスは `format_count == 0` のまま列挙されない
 - `VIDIOC_S_PARM` 失敗時に要求 fps と errno を含む英語のログが出る
 - `VIDIOC_ENUM_FRAMEINTERVALS` の列挙で index 0 が二重に処理されず、discrete の場合は全 index を 1 回ずつ走査する（コードレビューで確認）
 - `/sys/class/video4linux` を利用できる環境で 65 台以上（`/dev/video64` 以降を含む）のビデオデバイスがあるとき、全台のキャプチャ可能なビデオデバイスが列挙される。`/sys/class/video4linux` を利用できない環境では従来の 64 台までの走査にフォールバックする
-- `Error::CaptureFaulted` の `Display` と、`README.md`、`src/lib.rs`、`src/capture.rs`、`src/capture_ffi.rs` の doc が V4L2 の挙動と一致する
+- `Error::CaptureFaulted` の `Display` と、`README.md`、`skills/shiguredo-video-device/SKILL.md`、`src/lib.rs`、`src/capture.rs`、`src/capture_ffi.rs` の doc が V4L2 の挙動と一致する。上記の doc の `start()` の冪等性の記述には V4L2 の faulted 時の例外が書かれている
 - Linux で `cargo clippy --workspace --all-targets -- -D warnings` と `cargo test --workspace` が通る
 
 ## 解決方法
