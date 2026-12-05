@@ -5,7 +5,7 @@
 - Completed: {YYYY-MM-DD}
 - Model: qwen3.8-max-preview
 - Branch: feature/fix-v4l2-error-path-hardening
-- Polished: 2026-11-04
+- Polished: 2026-12-05
 
 ## 目的
 
