@@ -5,7 +5,7 @@
 - Completed: {YYYY-MM-DD}
 - Model: qwen3.8-max-preview
 - Branch: feature/fix-v4l2-select-fd-setsize
-- Polished: 2026-11-04
+- Polished: 2026-12-05
 
 ## 目的
 
@@ -77,6 +77,8 @@ if (!(pfd.revents & POLLIN)) { continue; }  // 防御的チェック
 ```
 
 置換範囲は `capture_thread` のループ先頭にある `fd_set fds;` から `if (r == 0)` のタイムアウト処理まで。`struct v4l2_buffer buf;` 以降の DQBUF / コールバック / requeue 処理は変更なし。POLLERR / POLLIN チェックはタイムアウトチェックと DQBUF の間に挿入する。POLLERR と POLLIN が同時にセットされても POLLERR を優先して `break` する（エラー状態のデバイスからの DQBUF は不正データやエラーを返すため、キャプチャ継続は意味がない）。
+
+0044 で `capture_thread` の `faulted` 通知とエラーログを追加済みの場合、poll の失敗と `POLLERR` / `POLLHUP` / `POLLNVAL` による `break` でも同じ扱い（`faulted` を立て、失敗した操作と、errno がある場合は errno をログ）を維持する。
 
 ### 採用しない案
 
