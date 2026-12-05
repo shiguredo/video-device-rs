@@ -5,13 +5,13 @@
 - Completed: {YYYY-MM-DD}
 - Model: qwen3.8-max-preview
 - Branch: feature/add-pbt-coverage-expansion
-- Polished: 2026-11-04
+- Polished: 2026-12-05
 
 ## 目的
 
 プロジェクト規約「PBT でカバーできるものを単体テストで書かないこと」に従い、`frame_math` の純粋関数 7 個に PBT を追加する。
 
-`frame_math` は現在 `pub(crate)` の内部モジュールであり、`pbt/tests/` から直接呼べない。また `pbt` 単体のビルドでは `shiguredo_video_device` を `default-features = false` で依存しているため、`#[cfg(enable_*)]` で条件コンパイルされる関数は `pbt` のビルドに含まれない。本 issue では `frame_math` を公開モジュールにし、全関数を無条件にコンパイルした上で PBT を追加する。
+`frame_math` は現在非公開の内部モジュールであり、各関数は `pub(crate)` のため `pbt/tests/` から直接呼べない。また `pbt` 単体のビルドでは `shiguredo_video_device` を `default-features = false` で依存しているため、`#[cfg(enable_*)]` で条件コンパイルされる関数は `pbt` のビルドに含まれない。本 issue では `frame_math` を公開モジュールにし、全関数を無条件にコンパイルした上で PBT を追加する。
 
 `PixelFormat::Unknown` の PBT 対応は既に完了しているため、本 issue では扱わない。
 
@@ -45,7 +45,7 @@
 
 ### PixelFormat::Unknown は対応済み
 
-`pbt/tests/prop_types.rs` の `sample_pixel_format` は noprop のサンプラーを使い、`PixelFormat::Unknown(noprop::sample_u32(ctx))` を含んでいる。`prop_to_raw_matches_expected_fourcc` の `Unknown` アームは `assert_eq!(raw, value, ...)` で生値の保持を検証している。`CHANGES.md` の `## develop` の `### misc` にも noprop 移行と `PixelFormat::Unknown` 追加のエントリがある。したがって本 issue の完了条件には含めない。
+`pbt/tests/prop_types.rs` の `sample_pixel_format` は noprop のサンプラーを使い、`PixelFormat::Unknown(noprop::sample_u32(ctx))` を含んでいる。`prop_to_raw_matches_expected_fourcc` の `Unknown` アームは `assert_eq!(raw, value, ...)` で生値の保持を検証している。`CHANGES.md` の `## 2026.4.0` の `### misc` に noprop 移行と `PixelFormat::Unknown` 追加のエントリがある（`## develop` は現時点で空）。したがって本 issue の完了条件には含めない。
 
 `from_raw` は `pub(crate)` であり、PBT からは呼べない。`src/types.rs` の `#[cfg(test)] mod tests` には MJPEG に関する単体テストだけがある。任意の `u32` に対する `from_raw` の検証は本 issue の対象外とする。
 
@@ -72,13 +72,13 @@
 - 期待値は `u128` などの広い型で厳密に計算し、`usize` に収まるかどうかを確認する
 - テストのログメッセージは日本語にする
 
-各関数について、次の性質を検証する。
+各関数について、次の性質を検証する。panic しないことは各性質の検証で関数を呼び出すこと自体で確認できるため、panic しないことだけを検証する独立したテストは作らない（fuzzing の役割）。
 
-- 任意の `i32` 入力で panic しない
 - サイズ入力がすべて正で、`i32` および `usize` の演算がオーバーフローしない場合は `Some` を返す
 - `Some` が返る場合、サイズ入力はすべて正である
-- `None` が返る場合、少なくとも 1 つのサイズ入力が非正であるか、`usize` への変換または演算がオーバーフローしている
-- 固定の小さい値（例: 640x480、奇数 height）でも手計算値と一致する
+- `None` が返る場合、少なくとも 1 つのサイズ入力が非正であるか、`i32` または `usize` の演算がオーバーフローしている（`yuy2_packed_frame_bytes_win` の `width * 2` の `i32` オーバーフローを含む）
+
+固定の小さい値（640x480、奇数 height など）は `src/frame_math.rs` の `#[cfg(test)] mod tests` に既に単体テストがあるため、PBT 側では重複して書かない（`pbt` 以下に単体テストを置かない規約に従う）。
 
 関数ごとの具体的な性質は次のとおり。
 
@@ -97,12 +97,17 @@
 ## 完了条件
 
 - `src/lib.rs` で `frame_math` が公開され、`src/frame_math.rs` の 7 関数が `pub fn` になっている
-- `src/frame_math.rs` の関数から `#[cfg(enable_*)]` が外れている
+- `src/frame_math.rs` の 7 関数から `#[cfg(enable_*)]` が外れている
+- `src/frame_math.rs` の `#[cfg(test)] mod tests` は変更しない（既存の単体テストと cfg 属性をそのまま残す。境界値テストの追加は 0072 が扱う）
 - `pbt/tests/prop_frame_math.rs` を新規作成し、7 関数すべての PBT を追加する
 - `pbt/tests/prop_types.rs` は変更しない（`PixelFormat::Unknown` は対応済み）
 - `cargo test --workspace` と `cargo test -p pbt --tests` が通る
-- `CHANGES.md` の `## develop` の `### misc` に `[ADD]` エントリを追加する
-  - 例: `[ADD] frame_math のフレームサイズ計算関数を公開し、PBT を追加する`
+- `cargo fmt --all --check` と `cargo clippy --workspace --all-targets -- -D warnings` が通る
+- `CHANGES.md` の `## develop` の本体セクションに `[ADD]` エントリを追加する（`frame_math` の公開は公開 API の追加であり、`### misc` ではない）
+  - 例: `[ADD] frame_math のフレームサイズ計算関数を公開する`
+- `CHANGES.md` の `## develop` の `### misc` に `[ADD]` エントリを追加する（PBT の追加は機能に直接影響しないため `### misc`）
+  - 例: `[ADD] frame_math のフレームサイズ計算関数の PBT を追加する`
+- 各エントリには担当者行（`- @<github-id>`）を含める
 
 ## 解決方法
 
