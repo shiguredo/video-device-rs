@@ -5,7 +5,7 @@
 - Completed: {YYYY-MM-DD}
 - Model: deepseek-v4.1-flash:1017
 - Branch: feature/fix-avf-device-selection
-- Polished: 2026-11-05
+- Polished: 2026-12-06
 
 ## 目的
 
@@ -56,11 +56,11 @@ AVCaptureDeviceDiscoverySession* discoverySession = [AVCaptureDeviceDiscoverySes
 
 - `device_id` が NULL でない場合は `deviceWithUniqueID` だけを使い、見つからなければ `defaultDeviceWithMediaType` へフォールバックしない。`device_id` が NULL の場合だけ `defaultDeviceWithMediaType` を使う
 - C API にエラーコード出力引数を追加して、`DeviceNotFound` とその他の失敗を区別する。`video_avf_session_create` に `int* error_code` を追加し、`src/video_avf.h` に `0`（成功）、`-1`（その他のセッション作成失敗）、`-2`（`DeviceNotFound`）を定義する。`device_id` が NULL で既定デバイスも無い場合、権限拒否、明示フォーマット非対応などは `-1` とする
-- すべての失敗経路で `error_code` を設定する。`src/capture_ffi.rs` の `CaptureOps::session_create` に `error_code` 出力引数を追加し、`FfiCaptureImpl::new` は呼び出し前に `error_code` を `-1` で初期化する。NULL 返却時にのみ値を読み、`-2` を `Error::DeviceNotFound`、その他の負値を `Error::SessionCreateFailed` に変換する。`src/video_v4l2.c` / `src/video_pipewire.c` は同じシグネチャに合わせ、成功時 `0`、失敗時 `-1` を設定する。これは `issues/0052-bug-ffi-error-mapping.md` の C API エラーコード化と同じ方式であり、0052 はこの方式を前提に各バックエンドのエラーコードを拡張する
+- すべての失敗経路で `error_code` を設定する。`src/capture_ffi.rs` の `CaptureOps::session_create` に `error_code` 出力引数を追加し、`FfiCaptureImpl::new` は呼び出し前に `error_code` を `-1` で初期化する。NULL 返却時にのみ値を読み、`-2` を `Error::DeviceNotFound`、それ以外（`0` を含む）を `Error::SessionCreateFailed` に変換する。`src/video_v4l2.c` / `src/video_pipewire.c` は同じシグネチャに合わせ、成功時 `0`、失敗時 `-1` を設定する。これは `issues/0052-bug-ffi-error-mapping.md` の C API エラーコード化と同じ方式であり、0052 はこの方式を前提に各バックエンドのエラーコードを拡張する
 - `pixel_format` が `None` の場合は `convert_video_pixel_format_to_cv(0)` の NV12 固定を使わず、`output.availableVideoCVPixelFormatTypes` を NV12 → YUY2 → I420 の順に確認し、最初に対応する形式を `output.videoSettings` に設定する。いずれも非対応なら NULL と `-1` を返す
 - 明示指定された `pixel_format` は従来どおり変換・対応確認し、非対応なら NULL と `-1` を返す
 - `video_avf_enumerate_devices` の `deviceTypes` に `AVCaptureDeviceTypeContinuityCamera` と `AVCaptureDeviceTypeDeskViewCamera` を追加する。README のとおり macOS 14.0 以上を前提とするため、`@available` は不要
-- `AVCaptureDeviceTypeDeskViewCamera` は `AVCaptureMultiCamSession` 向けの仮想カメラである。本 issue では列挙対象に含めるが、通常の `AVCaptureSession` でキャプチャできるかは別途確認し、できない場合は `SessionCreateFailed` と doc に明記する
+- `AVCaptureDeviceTypeDeskViewCamera` は `AVCaptureMultiCamSession` 向けの仮想カメラである。本 issue では列挙対象に含めるが、通常の `AVCaptureSession` でキャプチャできるかは別途確認し、できない場合は `SessionCreateFailed` となることを `skills/shiguredo-video-device/SKILL.md` の既知の制限事項に明記する
 - `skills/shiguredo-video-device/SKILL.md` のバックエンド差表、エラー表、macOS の列挙対象と既知の制限事項を、本 issue の新しい挙動に合わせて更新する。公開 API の rustdoc のバックエンド差は `issues/0062-doc-public-api-backend-differences.md` で扱う
 
 ## 変更対象
