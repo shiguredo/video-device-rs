@@ -5,7 +5,7 @@
 - Completed: {YYYY-MM-DD}
 - Model: qwen3.8-max-preview
 - Branch: feature/fix-pipewire-error-path-hardening
-- Polished: 2026-11-04
+- Polished: 2026-12-05
 
 ## 目的
 
@@ -66,7 +66,7 @@ start がエラーパスで失敗した場合（`on_stream_state_changed` で `s
 
 ### (1) の修正
 
-`spa_pod_builder_add_object` の戻り値が NULL の場合、エラーを返す。クリーンアップは以下の順序で行う:
+`spa_pod_builder_add_object` の戻り値が NULL の場合、エラーを返す。対象は `params[0]`（EnumFormat）のみとする。0076 で `params[1]`（`SPA_PARAM_Meta`）が追加された場合、`params[1]` の NULL は致命的ではない（`SPA_META_Header` が付かず `clock_gettime` のフォールバックになる）ため、エラーにしない。クリーンアップは以下の順序で行う:
 
 ```c
 params[0] = spa_pod_builder_add_object(&builder, ...);
@@ -132,7 +132,7 @@ start のエラーパスと `video_pipewire_session_destroy` に `spa_hook_remov
 
 ## 完了条件
 
-- (1) `spa_pod_builder_add_object` の NULL チェックを追加し、エラーパスで stream/core を正しくクリーンアップする
+- (1) `spa_pod_builder_add_object` の NULL チェックを追加し、エラーパスで stream/core を正しくクリーンアップする。`params[0]`（EnumFormat）の NULL のみをエラーにし、0076 で追加される `params[1]`（`SPA_PARAM_Meta`）の NULL は許容する
 - (2) ストリーム状態待ちに `pw_thread_loop_timed_wait` でタイムアウト（10 秒）を追加する。デバイス列挙に `pw_loop_add_timer` / `pw_loop_update_timer` でタイムアウト（5 秒）を追加する
 - (3) start のエラーパス（props 確保失敗、stream 生成失敗）で `spa_hook_remove(&session->core_listener)` を呼ぶ
 - (4) start のエラーパスと destroy で `spa_hook_remove(&session->stream_listener)` を呼ぶ
