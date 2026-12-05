@@ -5,7 +5,7 @@
 - Completed: {YYYY-MM-DD}
 - Model: deepseek-v4.1-flash:1017
 - Branch: feature/fix-ffi-boundary-defense
-- Polished: 2026-11-05
+- Polished: 2026-12-06
 
 ## 目的
 
@@ -36,12 +36,12 @@ FFI 境界に、契約違反時に未定義動作へ発展しうる防御漏れ�
 ## 設計方針
 
 - `count` を `as usize` に変換する前に検証する。`count < 0` は列挙失敗として扱う。`count > 0` かつ `devices_ptr` が NULL の場合は `Error::NullPointer("devices")` を返す。`count == 0` は `devices_ptr` の NULL / 非 NULL にかかわらず正常な空リストとして扱い、非 NULL の場合は `Drop` で配列を解放する。負の `count` は、0052 のエラーコードマッピングが実装済みなら `Error::BackendUnavailable`、未実装なら既存の `Error::DeviceAccessDenied` を返す。新しい `Error` variant は追加しない（`Error` は `#[non_exhaustive]` ではないため、variant の追加は後方互換のない変更になる）
-- `ret < 0` のとき、`devices_ptr` が非 NULL なら `free_devices(devices_ptr, count)` で解放してからエラーを返す。`count` は C 側が確保した要素数として有効であることを前提とし、C 側は失敗時に `devices_ptr` を設定する場合、配列を解放せず Rust に委ねる（現行 C は失敗時に `devices_ptr` を設定しないため変更不要）。`count < 0` の場合は要素数を信用できないため、`free_devices(devices_ptr, 0)` で配列だけ解放する
+- `ret < 0` のとき、`devices_ptr` が非 NULL なら `free_devices(devices_ptr, count)` で解放してからエラーを返す。`count` は C 側が確保した要素数として有効であることを前提とし、C 側は失敗時に `devices_ptr` を設定する場合、配列を解放せず Rust に委ねる（現行 C は失敗時に `devices_ptr` を設定しないため変更不要）。`count < 0` の場合は要素数を信用できないため、`free_devices(devices_ptr, 0)` で配列だけ解放する。この契約は `src/video_*.h` の `enumerate_devices` のコメントと `DeviceOps::enumerate_devices` の doc に明記する
 - `frame_callback` で、既存の `frame_math` の下限チェックを通った後、`from_raw_parts` の前にフォーマットごとの最小ストライドを検証し、満たさないフレームは `VideoFrame` を作らずに破棄する。`PixelBuffer` は既存どおり drop する。NV12: `stride >= width` かつ `stride_uv >= width`。I420: `stride >= width` かつ `stride_uv >= width.div_ceil(2)`。YUY2: `stride >= width * 2`（`stride_uv` は 0 のため検証しない）。MJPEG: `stride` はペイロード長であり行ストライドではないため検証しない。`width` は正の i32 であることを確認済みなので、比較は `usize` に変換してから行い、`width * 2` の i32 オーバーフローを避ける
 - `SendPtr<T>` を廃止し、`IMFSourceReader` 専用の具象ラッパー（例: `SendSourceReader`）にする。`unsafe impl Send` はその具象型にだけ与え、`IMFSourceReader` を MTA で生成し、MTA で初期化したキャプチャスレッドで使用することを SAFETY コメントに書く
-- `unsafe impl Send for FfiCaptureImpl` の SAFETY コメントを、実際の根拠（C のセッション API は作成スレッド以外から `start` / `stop` / `destroy` を呼べる、`CaptureContext` のコールバックは `Box<dyn Fn + Send>` でスレッド間移動できる、C 側のコールバックは 1 スレッドに閉じる等）へ書き直す。`FfiCaptureImpl::new` の SAFETY コメントから「config の width/height/fps は C 側で検証済み」という実態と合わない主張を削除する（Rust 側のバリデーション追加は 0032 の担当）
+- `unsafe impl Send for FfiCaptureImpl` の SAFETY コメントを、実際の根拠（C のセッション API は作成スレッド以外から `start` / `stop` / `destroy` を呼べる（コールバック内から `stop` を呼ぶとバックエンドによってはデッドロックしたり停止保証が成立しなかったりする点は既存の doc のとおり）、`CaptureContext` のコールバックは `Box<dyn Fn + Send>` でスレッド間移動できる、C 側のコールバックはバックエンドごとに単一のスレッドまたは直列キュー上で呼ばれ、同時に複数スレッドからは呼ばれない等）へ書き直す。`FfiCaptureImpl::new` の SAFETY コメントから「config の width/height/fps は C 側で検証済み」という実態と合わない主張を削除する（Rust 側のバリデーション追加は 0032 の担当。0032 が実装済みで「Rust 側で検証済み」に更新されている場合は、その記述は残す）
 - `VideoDeviceListInner::Ffi` のフィールド順を `devices` → `_inner` に変更し、`devices` が `_inner` より先に drop されるようにする。これにより、将来 `VideoDevice` に `Drop` を追加しても C 配列の解放後に `VideoDevice` が drop されることがない
-- C / Objective-C の 3 バックエンドのデバイス列挙で `strdup` の戻り値を確認する。`name` または `unique_id` の `strdup` が NULL を返した場合は、そのデバイスを配列に登録せず、確保済みの `name` / `unique_id` / `formats` / デバイス本体を解放して列挙を継続する。登録するデバイスだけを配列に詰め、`*count` は実際に登録した数にする（AVF の `deviceArray[i]` と `*count = deviceCount` は詰め直しが必要）。列挙全体を失敗させず、該当デバイスだけをスキップする（OOM 時の 1 デバイス欠落は許容し、NULL 名の登録を避ける）
+- C / Objective-C の 3 バックエンドのデバイス列挙で `strdup` の戻り値を確認する。`formats` / `format_count` を `NULL` / `0` に初期化してから `strdup` の結果を確認する（`formats` の解放で未初期化領域を触らないため）。`name` または `unique_id` の `strdup` が NULL を返した場合は、そのデバイスを配列に登録せず、確保済みの `name` / `unique_id` / `formats` / デバイス本体を解放して列挙を継続する。登録するデバイスだけを配列に詰め、`*count` は実際に登録した数にする（AVF の `deviceArray[i]` と `*count = deviceCount` は詰め直しが必要。AVF の確保失敗時の後始末ループも、詰め直し後の登録済み数を上限にして未初期化の要素を解放しない）。列挙全体を失敗させず、該当デバイスだけをスキップする（OOM 時の 1 デバイス欠落は許容し、NULL 名の登録を避ける）
 
 ## 完了条件
 
@@ -51,8 +51,10 @@ FFI 境界に、契約違反時に未定義動作へ発展しうる防御漏れ�
 - `SendPtr<T>` が廃止され、`IMFSourceReader` 専用の具象ラッパーに `unsafe impl Send` が限定されている
 - `unsafe impl Send for FfiCaptureImpl` と `FfiCaptureImpl::new` の SAFETY コメントがコードの実態と一致している
 - `VideoDeviceListInner::Ffi` の drop 順が `devices` → `_inner` になり、将来 `VideoDevice` に `Drop` を追加しても C 配列の解放後に触れない
-- `strdup` に失敗したデバイスが NULL 名または NULL の一意識別子のまま登録されず、配列に穴が残らず、`*count` が実際に登録した数と一致する
+- `strdup` に失敗したデバイスが NULL 名または NULL の一意識別子のまま登録されず、配列に穴が残らず、`*count` が実際に登録した数と一致する。AVF の確保失敗時の後始末ループは登録済み数だけを解放し、未初期化の `formats` を触らない
+- `src/video_*.h` の `enumerate_devices` のコメントと `DeviceOps::enumerate_devices` の doc に、失敗時の配列の所有権（C 側が `devices_ptr` を設定する場合は Rust 側が解放する）が明記されている
 - `cargo clippy --workspace --all-targets -- -D warnings` が通る
+- `cargo test --workspace` が通る
 
 ## 解決方法
 
