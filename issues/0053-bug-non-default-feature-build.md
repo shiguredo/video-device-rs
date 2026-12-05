@@ -5,7 +5,7 @@
 - Completed: {YYYY-MM-DD}
 - Model: deepseek-v4.1-flash:1017
 - Branch: feature/fix-non-default-feature-build
-- Polished: 2026-11-05
+- Polished: 2026-12-06
 
 ## 目的
 
@@ -40,6 +40,7 @@ CI matrix の全構成が `default-*` を含むため、この破綻は一度も
 - 明示 API を選ぶ場合の優先順は `avf` → `v4l2` → `pipewire` → `mf` とし、最初に有効なバックエンドを使う。Linux で `v4l2` と `pipewire` が同時に有効かつ `default-*` が無い場合は V4L2 を優先する（README / docs/LINUX.md の既定と同じ）
 - 変更対象は `examples/device_list.rs`、`examples/device_info.rs`、`examples/camera_preview.rs`、`tests/test_capture.rs`
 - CI への `--no-default-features --features <backend>` の check 追加は `issues/0058-update-ci-release-hardening.md` の「`--no-default-features` 構成が CI に無い」で扱う。本 issue では CI を変更しない。0058 の CI 追加では、`--no-default-features --features v4l2` など、既定バックエンド無しでバックエンド feature だけを有効にした構成を含める
+- `tests/test_capture.rs` は `issues/0072-test-strategy-expansion.md` でも変更予定である。0072 で追加するテストも、本 issue と同じ API 選択（`enable_default_*` の有無による既定 API / 明示 API の切替）に従うこと
 
 ## 完了条件
 
