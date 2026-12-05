@@ -5,7 +5,7 @@
 - Completed: {YYYY-MM-DD}
 - Model: qwen3.8-max-preview
 - Branch: feature/fix-avf-error-path-hardening
-- Polished: 2026-11-04
+- Polished: 2026-12-05
 
 ## 目的
 
@@ -66,7 +66,7 @@ if (lockResult != kCVReturnSuccess) {
 
 ### (2) の修正
 
-`UTF8String` の戻り値が NULL の場合、空文字列にフォールバックする。空文字列の `name` / `unique_id` を持つデバイスも列挙に含める（スキップしない）。`localizedName` / `uniqueID` が nil になることは現実的にほぼなく、空文字列での列挙は防御的フォールバックとして十分。空の `unique_id` でセッション作成を試みた場合、`video_avf_session_create` の `deviceWithUniqueID:` が nil を返し、デフォルトデバイスフォールバックに遷移する。クラッシュにはならず、実害は意図しないデバイスが選ばれる可能性に留まる。
+`UTF8String` の戻り値が NULL の場合、空文字列にフォールバックする。空文字列の `name` / `unique_id` を持つデバイスも列挙に含める（スキップしない）。`localizedName` / `uniqueID` が nil になることは現実的にほぼなく、空文字列での列挙は防御的フォールバックとして十分。空の `unique_id` を `device_id` に渡した場合の挙動は `issues/0049-bug-avf-device-selection.md` の担当であり、本 issue では変更しない。現行の `video_avf_session_create` は `deviceWithUniqueID:` が nil を返すとデフォルトデバイスへフォールバックし、意図しないデバイスが選ばれる可能性がある。0049 が実装されると、`device_id` が非 NULL で一致するデバイスが無い場合はフォールバックせず `Error::DeviceNotFound` を返すようになる。いずれの挙動でもクラッシュにはならない。
 
 ```objc
 const char* name = [device.localizedName UTF8String];
@@ -84,6 +84,13 @@ videoDevice->unique_id = strdup(uniqueId ? uniqueId : "");
 - `cargo clippy --workspace --all-targets -- -D warnings` が通る
 - `cargo test --workspace` が通る
 - `CHANGES.md` の `## develop` に `[FIX]` エントリを追加する
+
+## スコープ外
+
+- `strdup` の戻り値チェック（メモリ不足時）。`issues/0056-hardening-ffi-boundary-defense.md` で扱う
+- `captureOutput` の `@autoreleasepool` / `CMTIME_IS_NUMERIC` と I420 のプレーン高さの確認。`issues/0057-hardening-avf-session-lifecycle.md` で扱う
+- `device_id` のフォールバック挙動と `Error::DeviceNotFound`。`issues/0049-bug-avf-device-selection.md` で扱う
+- `src/video_avf.m` のその他の指摘（UYVY の扱い、実行時エラー通知、エラーコード化など）は `issues/0050-bug-avf-uyvy-mislabel.md` / `issues/0051-bug-avf-runtime-error-observability.md` / `issues/0052-bug-ffi-error-mapping.md` で扱う
 
 ## 解決方法
 
