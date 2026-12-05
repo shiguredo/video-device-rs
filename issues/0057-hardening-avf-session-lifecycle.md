@@ -5,7 +5,7 @@
 - Completed: {YYYY-MM-DD}
 - Model: deepseek-v4.1-flash:1017
 - Branch: feature/fix-avf-session-lifecycle-hardening
-- Polished: 2026-11-05
+- Polished: 2026-12-06
 
 ## 目的
 
@@ -38,14 +38,13 @@
 - `video_avf_enumerate_devices` / `video_avf_session_create` / `video_avf_session_start` / `video_avf_session_stop` / `video_avf_session_destroy` の各 C 関数と `captureOutput:didOutputSampleBuffer:fromConnection:` を `@autoreleasepool { ... }` で囲む。`video_avf_free_devices` と `video_avf_device_*` は ObjC オブジェクトを生成しないため対象外とする
 - `CMTIME_IS_NUMERIC(pts)` を確認し、偽なら `timestamp_us = 0` とする。`CMTIME_IS_VALID` だけでは indefinite / ±infinity を除外できないため、`CMTIME_IS_NUMERIC` を使う。`0` は不明値として扱う
 - `video_avf_session_destroy` は `video_avf_session_stop` を無条件に呼んでから input / output を外す。`video_avf_session_start` が -2 を返す場合も、戻る前に `video_avf_session_stop` を呼ぶ。`video_avf_session_stop` は既に delegate 解除と `dispatch_sync` を行うため、この 1 経路に統一する。`video_avf_session_stop` は冪等であり、二重呼び出しを許容する
-- I420 は `CVPixelBufferGetHeightOfPlane(imageBuffer, 1)` と `CVPixelBufferGetHeightOfPlane(imageBuffer, 2)` で U/V プレーンの実高さを取得し、コピー行数を U は `min((height + 1) / 2, planeHeightU)`、V は `min((height + 1) / 2, planeHeightV)` に制限する。`uvSize` は Rust `frame_math::i420_plane_sizes` の `stride_uv * ((height + 1) / 2) * 2` と一致させ、`calloc` のゼロ初期化で不足行を 0 として扱う。`CVPixelBufferGetHeightOfPlane` が 0 を返す場合はそのフレームを破棄する。`src/frame_math.rs` の `i420_plane_sizes` の doc とテストコメントにある `video_c.m` は `video_avf.m` に更新する（式は変更しない）
+- I420 は `CVPixelBufferGetHeightOfPlane(imageBuffer, 1)` と `CVPixelBufferGetHeightOfPlane(imageBuffer, 2)` で U/V プレーンの実高さを取得し、コピー行数を U は `min((height + 1) / 2, planeHeightU)`、V は `min((height + 1) / 2, planeHeightV)` に制限する。`uvSize` は Rust `frame_math::i420_plane_sizes` の `stride_uv * ((height + 1) / 2) * 2` と一致させ、`calloc` のゼロ初期化で不足行を 0 として扱う。`CVPixelBufferGetHeightOfPlane` が 0 を返す場合はそのフレームを破棄する
 - `#include <stdlib.h>` / `#include <string.h>` / `#include <limits.h>` / `#include <math.h>` を追加する
 - `video_avf_enumerate_devices` は `frameRateRanges[0]` で初期化した後、2 番目以降だけを走査する。`formatArray` は `actualCount > 0` の場合は `actualCount` に `realloc` で縮小し、`actualCount == 0` の場合は既存どおり `free` する。`realloc` 失敗時は元の配列をそのまま使う（`realloc` 失敗時は元のポインタが有効）。「後で実際の数に調整」のコメントを実装に合わせる
 
 ## 変更対象
 
 - `src/video_avf.m`: 上記 1〜6 の修正
-- `src/frame_math.rs`: `i420_plane_sizes` の doc とテストコメントのファイル名を `video_avf.m` に更新する（コメントのみ）
 - `CHANGES.md`: `## develop` に `[FIX]` エントリを追加する（挙動に影響しない整理は `### misc`）
 
 ## 完了条件
@@ -70,6 +69,8 @@
 - `issues/0056-hardening-ffi-boundary-defense.md`: `video_avf_enumerate_devices` の `strdup` 戻り値確認
 
 これらの issue は `src/video_avf.m` の同じ関数を変更する。先に実装する側が、後から実装する側の変更を取り込めるよう、関数のシグネチャと失敗経路の扱いを揃える。本 issue は上記の各項目を対象外とし、重複して修正しない。
+
+- `issues/0064-doc-docs-comments-consistency.md`: `src/frame_math.rs` の `i420_plane_sizes` の doc とテストコメントにある `video_c.m` を `video_avf.m` に更新する。本 issue では扱わない。
 
 ## 解決方法
 
