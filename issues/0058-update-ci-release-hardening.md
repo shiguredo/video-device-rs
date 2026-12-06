@@ -5,7 +5,8 @@
 - Completed: {YYYY-MM-DD}
 - Model: deepseek-v4.1-flash:1017
 - Branch: feature/update-ci-release-hardening
-- Polished: 2026-11-05
+- Polished: 2026-12-06
+- Deps-Open: 0053
 
 ## 目的
 
@@ -71,6 +72,7 @@ CI とリリースワークフローに、検証漏れと設定の不備があ�
 - 既定の `--all-files` で pre-commit ステージのフック（tombi、builtin、cargo fmt、cargo clippy）を実行する
 - `cargo-test` は pre-push 専用のため prek ジョブでは実行せず、既存の `cargo test` で担保する
 - prek ジョブは `ubuntu-24.04` で `rustup show` と `libclang-dev` の導入を行ってから実行する（cargo-clippy が既定の v4l2 をビルドするため）
+- `ty` フックが `uv check` を呼ぶため、prek ジョブでは `astral-sh/setup-uv` を導入する（0059 で追加する ruff / ty フックを実行できるようにする）
 - `paths-ignore: "**.md"` は既存の運用を維持する。Markdown のみの変更では CI を実行しない
 - prek ジョブが Linux 既定構成の clippy を担うため、`ci` matrix の `Ubuntu (v4l2)`（x86_64）エントリから clippy を外す。fmt は (1) のとおり全 matrix エントリから削除する。`Ubuntu ARM (v4l2)`、他の feature 構成、macOS/Windows の clippy は残す
 
@@ -113,7 +115,7 @@ CI とリリースワークフローに、検証漏れと設定の不備があ�
 - `release.yml` の `validate` がタグと manifest version の不一致で失敗し、`github-release` / `publish` が `validate` に依存する
 - `ubuntu-24.04` 系の runner を使う理由（ubuntu-slim に Rust が無い）がコメントで残る
 - CI の `rust-cache` の `toolchain` が `rust-toolchain.toml` の `channel` から取得される
-- `CHANGES.md` の `## develop` の `### misc` に `[UPDATE]` エントリを追加する
+- `CHANGES.md` の `## develop` の `### misc` に `[UPDATE]` エントリと担当者行を追加する
 - 既存の CI matrix が引き続き通る（0053 の修正後に no-default explicit-backend を追加する）
 
 ## 解決方法
