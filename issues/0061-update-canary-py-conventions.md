@@ -5,7 +5,7 @@
 - Completed: {YYYY-MM-DD}
 - Model: deepseek-v4.1-flash:1017
 - Branch: feature/update-canary-py-conventions
-- Polished: 2026-11-05
+- Polished: 2026-12-06
 
 ## 目的
 
@@ -36,21 +36,21 @@ subprocess.run(["git", "push", "origin", new_version], check=True)
 
 ## 設計方針
 
-- `git tag -a -m <message>` に統一する。`-m` にはバージョン文字列を渡す（既存の注釈付きタグと同じ）
-- dry-run のタグ付け表示を `git tag -a -m <message>` に合わせる
-- 現在のブランチが develop であることを `main` の `argparse` の後、バージョン更新の前に検証し、異なる場合はバージョン更新・コミット・タグ作成を行わずに中断する。`--dry-run` でも同じ検証を行う
+- `git tag -a -m <new_version> <new_version>` に統一する。`-m` にはバージョン文字列を渡す（既存の注釈付きタグと同じ）
+- dry-run のタグ付け表示を実際のコマンド全体（`git tag -a -m <new_version> <new_version>`）に合わせる
+- `git rev-parse --abbrev-ref HEAD` で現在のブランチ名を取得し、`develop` であることを `main` の `argparse` の後、バージョン更新の前に検証する。異なる場合はバージョン更新・cargo update・コミット・タグ作成・プッシュを行わずに中断する。検証に失敗した場合は、実際のブランチ名と期待する develop を含むエラーメッセージを英語で stderr に出力し（末尾にピリオドを付けない）、終了コード 1 で終了する。`--dry-run` でも同じ検証を行う
 - 関数コメントを実態に合わせ、`git_operations_after_build` を実態に合う名前に変更する
 - `count=1` の 2 箇所と `main` の `return` 行にある末尾コメントを直前の行に移し、全角半角の間へ半角スペースを入れる
 - エラーメッセージの末尾ピリオドを削除する
-- `Optional[str]` を `str | None` に統一する
+- `Optional[str]` を `str | None` に統一し、未使用になる `from typing import Optional` を削除する
 
 ## 完了条件
 
 - canary タグが注釈付きタグになる
-- develop 以外のブランチで実行すると、バージョン更新・コミット・タグ作成を行わずに中断する（`--dry-run` でも同じ）
-- コメント・エラーメッセージ・型注釈が shiguredo-python 規約に適合する（`main` の `return` 行の末尾コメントを含む）
+- develop 以外のブランチで実行すると、バージョン更新・cargo update・コミット・タグ作成・プッシュを行わず、実際のブランチ名と develop を含む英語のエラーメッセージ（末尾にピリオドを付けない）を stderr に表示して終了コード 1 で終了する（`--dry-run` でも同じ）
+- 本 issue が挙げた規約違反（関数コメントと `git_operations_after_build` の名前、末尾コメント（`count=1` の 2 箇所と `main` の `return` 行）、エラーメッセージ末尾のピリオド、`Optional[str]`、未使用の `from typing import Optional`）が解消している
 - `python3 -m py_compile canary.py` が通る
-- `--dry-run` で動作確認ができ、タグ付けの表示が `git tag -a -m <message>` になっている
+- `--dry-run` で動作確認ができ、タグ付けの表示が `git tag -a -m <new_version> <new_version>` になっている
 
 ## 解決方法
 
