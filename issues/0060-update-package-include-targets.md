@@ -5,7 +5,7 @@
 - Completed: {YYYY-MM-DD}
 - Model: deepseek-v4.1-flash:1017
 - Branch: feature/update-package-include-targets
-- Polished: 2026-11-05
+- Polished: 2026-12-06
 
 ## 目的
 
