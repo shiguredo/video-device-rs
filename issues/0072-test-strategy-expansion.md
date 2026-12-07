@@ -5,7 +5,7 @@
 - Completed: {YYYY-MM-DD}
 - Model: deepseek-v4.1-flash:1017
 - Branch: feature/add-test-strategy-expansion
-- Polished: 2026-11-06
+- Polished: 2026-12-07
 
 ## 目的
 
@@ -36,7 +36,7 @@
 
 ## 設計方針
 
-- 実機テストを拡張する。フォーマット指定のキャプチャは、デバイスが対応するフォーマットを `formats()` から引き、`VideoFormat` の width / height と `min_fps` / `max_fps` の範囲内の fps を設定する。指定フォーマットが `formats()` にない場合はスキップし、`VideoCapture::new*` が `SessionCreateFailed` / `UnsupportedPixelFormat` を返した場合もそのフォーマットをスキップする。1 つもフォーマットでフレームを受信できなかった場合はテストを失敗させる。PipeWire は指定と異なるフォーマットに交渉されうるため、受信フレームの `pixel_format` を記録し、指定フォーマットが返らない場合は実際に返ったフォーマットの分岐を検証する。MJPEG は `enable_mjpeg` 時のみ対象とする。
+- 実機テストを拡張する。フォーマット指定のキャプチャは、デバイスが対応するフォーマットを `formats()` から引き、`VideoFormat` の width / height と `min_fps` / `max_fps` から決めた正の整数の fps を設定する。`fps` は `i32` であり `min_fps` / `max_fps` は `f32` なので、範囲内に整数が無い場合は `max_fps` を四捨五入した値（最低 1）を使い、バックエンドが fps を丸めることを許容する。`max_fps` が 0 以下の場合はそのフォーマットをスキップする。指定フォーマットが `formats()` にない場合はスキップし、`VideoCapture::new*` が `SessionCreateFailed` / `UnsupportedPixelFormat` を返した場合もそのフォーマットをスキップする。1 つもフォーマットでフレームを受信できなかった場合はテストを失敗させる。PipeWire は指定と異なるフォーマットに交渉されうるため、受信フレームの `pixel_format` を記録し、指定フォーマットが返らない場合は実際に返ったフォーマットの分岐を検証する。MJPEG は `enable_mjpeg` 時のみ対象とする。
 - start → stop → start → フレーム再受信、二重 stop、存在しない device_id、複数デバイス、start しないままの drop を検証する。存在しない device_id はバックエンドごとの既知の挙動（macOS は既定デバイスへフォールバックし、既定デバイスが無い場合は `SessionCreateFailed`、V4L2 は `SessionCreateFailed`、Windows は `DeviceNotFound`、PipeWire は `Ok` ならフレーム受信、`Err` なら `SessionStartFailed` または `SessionCreateFailed` を許容）を `#[cfg]` で分けて検証する。複数デバイスは 2 台以上ある場合に `formats()` が空でない各デバイスから 1 フレーム受信し、1 台の場合と `formats()` が空のデバイスはスキップする。二重 stop は 2 回目が no-op であること、start しないままの drop は panic しないことを確認する。
 - 受信フレームの検証はフォーマットごとに行う。NV12: `data.len() == stride * height`、`uv_data.len() == stride_uv * ceil(height / 2)`。I420: `data.len() == stride * height`、`uv_data.len() == stride_uv * ceil(height / 2) * 2`。YUY2: `data.len() == stride * height`、`uv_data` は None。MJPEG: `stride == 0`、`uv_data` は None、`data.len() > 0`。MJPEG では `data.len() == stride * height` を要求しない。
 - 装置不要のバリデーションは `tests/test_capture.rs` に feature ごとの `#[cfg]` を付けた integration test として追加する。`PixelFormat::Unknown` と NUL バイト `device_id` は FFI バックエンドに限定し、Windows は `new_mf` の `InvalidCaptureConfig` を検証する。AVF / PipeWire の `PixelFormat::Mjpeg` 拒否（および V4L2 で `mjpeg` feature 無効時の拒否）も `#[cfg]` で検証する。`tests/test_capture.rs` のファイル doc を「実機テストと装置不要テストを含む」に更新する。
