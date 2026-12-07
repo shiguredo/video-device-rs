@@ -5,7 +5,7 @@
 - Completed: {YYYY-MM-DD}
 - Model: deepseek-v4.1-flash:1017
 - Branch: feature/refactor-examples-cleanup
-- Polished: 2026-11-06
+- Polished: 2026-12-07
 
 ## 目的
 
@@ -14,7 +14,7 @@ examples に、サンプルとしての読みやすさを損なう実装と、ex
 1. `examples/camera_preview.rs` の `strip_stride` は 45 行の関数で、防御処理と `Cow` によるゼロコピー最適化を含む。呼び出し先の raw-player の `enqueue_video_*` が結局 `to_vec()` でコピーするため、`Cow` によるゼロコピーの効果はほぼ無い。エラー時の早期 return が 9 箇所あり、サンプルとして読みにくい
 2. 同ファイルに「1 回だけログを出す」ための `Once` が 5 箇所あり、うち 2 つは同じ `WARN` という名前で別スコープに定義されている
 3. 同ファイルは `poll_events` の `Err` を無音で break しており、エラーが表示されない
-4. `examples/device_info.rs` は同じデバイスの `formats()` を集計ループと JSON 出力ループで 2 回呼ぶ。FFI バックエンドでは毎回 C を列挙する
+4. `examples/device_info.rs` は同じデバイスの `formats()` を集計ループと JSON 出力ループで 2 回呼ぶ。FFI バックエンドでは毎回 C のフォーマット取得アクセサを件数分呼ぶ
 5. `examples/device_list.rs` は `device.format_count()` を、`examples/device_info.rs` は `formats.len()` を同じ JSON フィールド名 `format_count` で出力する。FFI バックエンドでは前者が C 報告値、後者が取得できた件数であり、意味が異なる（Media Foundation では `format_count()` も `formats.len()` を返すため一致する）
 6. `examples/device_info.rs` の `pixel_format_counts` は `PixelFormat::name()` を JSON のキーにするため、異なる `Unknown(u32)` がすべて同じ "Unknown" という名前で出力され、JSON オブジェクト内でキーが重複する（件数は raw 値ごとに分かれたまま）。また `formats[].pixel_format` も `name()` を使うため、`Unknown` の raw 値が失われる
 
@@ -31,7 +31,7 @@ examples に、サンプルとしての読みやすさを損なう実装と、ex
 
 ## 設計方針
 
-- `strip_stride` は単純な行コピーに統一するか、raw-player 2026.3 の `enqueue_video_nv12_strided` / `enqueue_video_i420_strided` / `enqueue_video_yuy2_strided` に任せる
+- `strip_stride` は単純な行コピーに統一するか、raw-player 2026.3 の `enqueue_video_nv12_strided` / `enqueue_video_i420_strided` / `enqueue_video_yuy2_strided` に任せる。ライブラリのキャプチャ経路が返す NV12 / I420 / YUY2 の `VideoFrame` は `data` / `uv_data` の長さが stride と高さに整合しており、raw-player の strided 版も長さを検証して `Err` を返すため、単純化してもパニックしない
 - `Once` のログ抑止を共通ヘルパ 1 つに集約し、同じ `WARN` という名前の重複を解消する（例: `WARN_MJPEG` / `WARN_UNKNOWN` に改名するか、1 つの `WARN_UNSUPPORTED` に統合する）
 - `poll_events` のエラーを `eprintln!` で表示する
 - `formats()` は 1 回取得して使い回す
