@@ -5,7 +5,7 @@
 - Completed: {YYYY-MM-DD}
 - Model: deepseek-v4.1-flash:1017
 - Branch: feature/update-changelog-develop-cleanup
-- Polished: 2026-11-06
+- Polished: 2026-12-07
 
 ## 目的
 
@@ -19,6 +19,7 @@
    ``- [UPDATE] `PixelFormat` のメソッドを `self` 受けに統一する`` は公開 API の変更である。
    `### misc`（機能に直接影響しない変更）ではなく本体セクション（`[ADD]` / `[UPDATE]`）が妥当
 3. 冒頭の種別一覧が `UPDATE` → `ADD` → `CHANGE` → `FIX` の順で、エントリの推奨順（`CHANGE` → `ADD` → `UPDATE` → `FIX`）と異なる
+4. `### misc` のエントリが `[UPDATE]`（実機デバイステスト）→ `[ADD]`（PBT 追加）→ `[UPDATE]`（PBT 移行）の順で、`[ADD]` が `[UPDATE]` より後にある
 
 ## 優先度根拠
 
@@ -36,9 +37,10 @@
 - `## 2026.4.0` の `### misc` には ``- [UPDATE] `Error` に `Copy` を実装し、全バリアントにドキュメントを追加する`` と ``- [UPDATE] `PixelFormat` のメソッドを `self` 受けに統一する`` がある
 - `Error` は `src/error.rs` の `#[derive(Debug, Clone, Copy)] pub enum Error` で定義され、`src/lib.rs` の `pub use error::{Error, Result}` で公開されている。`Copy` の実装は公開 API の追加である
 - `PixelFormat` は `src/types.rs` の `pub enum PixelFormat` で定義され、
-  `src/lib.rs` の `pub use types::{ PixelBuffer, PixelFormat, ... }` で公開されている。
+  `src/lib.rs` の `pub use types::{PixelBuffer, PixelFormat, ...}` で公開されている。
   `pub fn to_raw(self)` / `pub fn name(self)` は `self` 受けであり、公開 API の変更である
 - 冒頭の種別一覧は `UPDATE` → `ADD` → `CHANGE` → `FIX` の順で、shiguredo-changelog の推奨順 `CHANGE` → `ADD` → `UPDATE` → `FIX` と異なる
+- `### misc` のエントリは `[UPDATE]`（実機デバイステスト）→ `[ADD]`（PBT 追加）→ `[UPDATE]`（PBT 移行）の順で、`[ADD]` が `[UPDATE]` より後にある
 - issue 作成時に指摘した次の項目は、リリースまでに解消済み
   - `Cargo.toml` の `windows` 依存を MSRV 1.93 の cargo が解釈できる形式に修正する `[FIX]` エントリは、リリースコミットで削除済み。現在の `CHANGES.md` にこのエントリは無い
   - `### misc` 内のエントリ間の空行はリリースコミットで削除済み。現在の `### misc` は他セクションと同じく空行を挟まない
@@ -51,15 +53,16 @@
 - ``- [UPDATE] `PixelFormat` のメソッドを `self` 受けに統一する`` を本体セクションの `[UPDATE]` に移す。公開 API の変更であり、`### misc` の対象ではない
 - 本体セクションのエントリ順を `CHANGE` → `ADD` → `UPDATE` → `FIX` にする。`Error` の `Copy` は `[ADD]`、`PixelFormat` の `self` 受けは `[UPDATE]` として、MSRV の `[CHANGE]` の後に置く
 - 冒頭の種別一覧を `CHANGE` → `ADD` → `UPDATE` → `FIX` の順に並べ替える
+- `### misc` のエントリも種別順に並べる。`[ADD]` の PBT 追加エントリを先頭に置き、残りの `[UPDATE]` エントリをその後に置く
 - `### misc` には機能に直接影響しない変更（PBT、ドキュメント、リファクタリング、Makefile、examples）だけを残す
 - `Cargo.toml` の `windows` 依存の記述形式の変更は 2026.3.0 からの最終差分に含まれるが、利用者向けの機能変更ではないため、`### misc` には追加しない。リリース時に削除された判断を維持する
 - 2026.4.0 セクションはリリース済みだが、`CHANGES.md` は develop 上で修正する。リリースタグ 2026.4.0 の内容は変更しない
 
 ## 完了条件
 
-- `## 2026.4.0` の `### misc` から `#[ignore]` のエントリが削除されている
+- `## 2026.4.0` の `### misc` から ``- [UPDATE] `#[ignore]` に実機デバイスが必要な理由を明示する`` のエントリが削除されている
 - `Error` の `Copy` 実装のエントリが本体セクションの `[ADD]` に移り、`PixelFormat` の `self` 受け統一のエントリが本体セクションの `[UPDATE]` に移っている
-- 冒頭の種別一覧とエントリの種別順が `CHANGE` → `ADD` → `UPDATE` → `FIX` になっている
+- 冒頭の種別一覧、本体セクションのエントリ、`### misc` のエントリが、それぞれ種別順（`CHANGE` → `ADD` → `UPDATE` → `FIX`）に並んでいる
 - `## 2026.4.0` の内容が 2026.3.0 からの最終差分だけを含み、中間状態の修正を含まない
 - `.markdownlint.jsonc` が存在する場合は、それを指定して markdownlint を実行し、`CHANGES.md` に問題が出ない
 
