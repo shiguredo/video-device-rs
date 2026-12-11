@@ -5,7 +5,7 @@
 - Completed: {YYYY-MM-DD}
 - Model: deepseek-v4.1-flash:1017
 - Branch: feature/fix-v4l2-stepwise-frame-size-enumeration
-- Polished: (手動で対応)
+- Polished: (手動で対応するので絶対に触るな)
 
 ## 目的
 
